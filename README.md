@@ -141,65 +141,65 @@ The package provides helper functions to retrieve tenant information from `conte
 ### Example usage
 
 ```go
-    package main
+package main
 
-    import (
-        "log"
-        "net/http"
+import (
+    "log"
+    "net/http"
 
-        tenancy "go-tenancy"
-        "go-tenancy/bootstrappers"
-        "go-tenancy/resolvers"
+    tenancy "go-tenancy"
+    "go-tenancy/bootstrappers"
+    "go-tenancy/resolvers"
 
-        _ "github.com/go-sql-driver/mysql"
+    _ "github.com/go-sql-driver/mysql"
+)
+
+type MyTenantStore struct{}
+
+func (s *MyTenantStore) GetTenant(id string) (tenancy.Tenant, error) {
+    return &tenancy.BasicTenant{
+        ID:   id,
+        Name: "Tenant " + id,
+        TenantData: map[string]interface{}{
+            "db_name": "tenant_" + id,
+        },
+    }, nil
+}
+
+func myConnectionMaker(t tenancy.Tenant) (string, string, error) {
+    dbName := t.Data()["db_name"].(string)
+
+    dsn := "root:123456@tcp(127.0.0.1:3306)/" +
+        dbName +
+        "?parseTime=true&charset=utf8mb4&loc=Local"
+
+    return "mysql", dsn, nil
+}
+
+func myHandler(w http.ResponseWriter, r *http.Request) {
+
+    // you do anything here what you want to do
+}
+
+func main() {
+
+    store := &MyTenantStore{}
+
+    manager := tenancy.NewManager(
+        store,
+        []tenancy.Resolver{
+            resolvers.NewDomainResolver("myapp.com"),
+        },
+        []tenancy.Bootstrapper{
+            bootstrappers.NewDatabaseBootstrapper(myConnectionMaker),
+        },
     )
 
-    type MyTenantStore struct{}
-
-    func (s *MyTenantStore) GetTenant(id string) (tenancy.Tenant, error) {
-        return &tenancy.BasicTenant{
-            ID:   id,
-            Name: "Tenant " + id,
-            TenantData: map[string]interface{}{
-                "db_name": "tenant_" + id,
-            },
-        }, nil
-    }
-
-    func myConnectionMaker(t tenancy.Tenant) (string, string, error) {
-        dbName := t.Data()["db_name"].(string)
-
-        dsn := "root:123456@tcp(127.0.0.1:3306)/" +
-            dbName +
-            "?parseTime=true&charset=utf8mb4&loc=Local"
-
-        return "mysql", dsn, nil
-    }
-
-    func myHandler(w http.ResponseWriter, r *http.Request) {
-
-        // you do anything here what you want to do
-    }
-
-    func main() {
-
-        store := &MyTenantStore{}
-
-        manager := tenancy.NewManager(
-            store,
-            []tenancy.Resolver{
-                resolvers.NewDomainResolver("myapp.com"),
-            },
-            []tenancy.Bootstrapper{
-                bootstrappers.NewDatabaseBootstrapper(myConnectionMaker),
-            },
-        )
-
-        log.Fatal(http.ListenAndServe(
-            ":8080",
-            manager.Middleware(http.HandlerFunc(myHandler)),
-        ))
-    }
+    log.Fatal(http.ListenAndServe(
+        ":8080",
+        manager.Middleware(http.HandlerFunc(myHandler)),
+    ))
+}
 
 ```
 
